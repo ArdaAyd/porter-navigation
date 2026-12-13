@@ -1,7 +1,5 @@
 <?xml version="1.0"?>
-<!-- 360 degree LiDAR on a short post at the front of the chassis.
-     Shares sensor_mast_x with the camera so that a bearing measured in the
-     image can be converted directly into a scan ray index. -->
+<!-- 180 degree LiDAR on a short post at the front of the chassis. -->
 <robot xmlns:xacro="http://www.ros.org/wiki/xacro">
 
   <xacro:property name="lidar_radius" value="0.038"/>
@@ -45,13 +43,10 @@
         <!-- Front mounted, so the rear arc is blocked by the chassis anyway.
              The chassis corners block the view beyond +-97 degrees, so the
              scan is limited to +-90 with a small margin: every returned ray
-             is real. 181 samples give one degree per ray. The camera only
-             sees +-40 degrees, so the target bearing always falls inside.
-             The controller needs the target bearing and the forward +-30
-             degrees, both well inside this field. -->
+             is real. 361 samples give half a degree per ray. -->
         <scan>
           <horizontal>
-            <samples>181</samples>
+            <samples>361</samples>
             <resolution>1</resolution>
             <min_angle>${-pi/2}</min_angle>
             <max_angle>${ pi/2}</max_angle>
@@ -62,8 +57,8 @@
           <max>10.0</max>
           <resolution>0.01</resolution>
         </range>
-        <!-- A little noise keeps the controller honest; a perfectly clean
-             scan hides filtering bugs that would show up on real hardware. -->
+        <!-- A perfectly clean scan would hide problems that real sensor
+             noise exposes. -->
         <noise>
           <type>gaussian</type>
           <mean>0.0</mean>
