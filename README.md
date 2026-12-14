@@ -16,7 +16,7 @@ BIMU4101 Introduction to Mobile Robotics, final project.
 
 - [x] Porter adapted to the navigation stack
 - [x] Simulation package: world loading, robot spawn, ROS-Gazebo bridge
-- [ ] Depot world
+- [x] Depot world
 - [ ] Mapping with slam_toolbox and the saved map
 - [ ] Localization with AMCL, including the wrong-initial-pose test
 - [ ] Navigation with Nav2: three goals in sequence, avoiding an unmapped obstacle
@@ -63,6 +63,51 @@ ros2 launch porter_navigation navigation.launch.py
 
 Both accept `gui:=false` to run Gazebo without its window and `rviz:=false`
 to skip RViz.
+
+## Depot world
+
+The depot has a 20 m by 14 m interior, a loading area, four shelving rows,
+an eastern corridor, an office and a charging room. Different shelf lengths,
+offsets and room furniture distinguish the areas. Wall piers break up long
+plain surfaces for scan matching. Every solid object is static and has matching
+visual and collision geometry. The shelving has a closed 0.40 m plinth, so the
+LiDAR at 0.25 m sees the full rack footprint. Station markers are visual-only
+1 m squares, 5 mm thick.
+
+![Depot viewed from above in Gazebo](docs/depot_top.png)
+
+![Depot shelving and rooms viewed at an angle in Gazebo](docs/depot_angle.png)
+
+Shelf aisles are 2.10 m wide; both room doorways are 1.80 m wide. The eastern
+through-corridor is at least 2.91 m wide between the racks and room walls.
+The spawn at `(0, 0, yaw 0)` has 2.70 m to the nearest solid object, exceeding
+the required 1.50 m clear radius. The stations below are connected to the
+spawn even when obstacles are expanded by a conservative 0.55 m robot radius.
+
+| Station | Area | World x (m) | World y (m) | Yaw (degrees) | Nearest solid (m) | Marker |
+|---|---|---|---|---|---|---|
+| S1 | Shelving aisle | 7.0 | -1.0 | 0 | 1.05 | Yellow |
+| S2 | Office | 15.2 | 4.0 | 90 | 1.06 | Blue |
+| S3 | Charging room | 15.5 | -5.4 | -90 | 1.30 | Green |
+| S4 (optional) | Loading area | 0.0 | 3.0 | 180 | 2.80 | Orange |
+
+These are world-frame positions for the mapping and mission handoff. No
+temporary or moving obstacles are included in `depot.sdf`; the later obstacle
+launch will add them after map saving. The loading-area route near `(2.5, 0)`
+is kept open for that demonstration.
+
+At this stage, `mapping.launch.py` opens the depot, robot and RViz for inspection.
+SLAM integration and the saved map are the next task. To inspect the world with
+keyboard commands in a second terminal sourced from this workspace:
+
+```bash
+ros2 run teleop_twist_keyboard teleop_twist_keyboard --ros-args -p speed:=0.3 -p turn:=0.5
+```
+
+Keep linear speed at or below 0.3 m/s and turn rate at or below 0.5 rad/s while
+checking the passages. In RViz, the cyan scan points should lie on the walls,
+piers and rack plinths. The current inspection view uses `odom`; the mapping
+task will add `/map` and switch its fixed frame to `map`.
 
 ## Robot interface
 
