@@ -17,6 +17,12 @@ def generate_launch_description():
     simulation = IncludeLaunchDescription(
         str(gazebo_share / 'launch/sim.launch.py'),
         launch_arguments={'gui': LaunchConfiguration('gui')}.items())
+    slam = IncludeLaunchDescription(
+        str(Path(get_package_share_directory('slam_toolbox')) / 'launch/online_async_launch.py'),
+        launch_arguments={
+            'slam_params_file': str(navigation_share / 'config/slam_toolbox.yaml'),
+            'use_sim_time': 'true',
+        }.items())
     rviz = Node(
         package='rviz2', executable='rviz2',
         arguments=['-d', str(navigation_share / 'rviz/mapping.rviz')],
@@ -27,5 +33,6 @@ def generate_launch_description():
         DeclareLaunchArgument('gui', default_value='true', description='Open the Gazebo window'),
         DeclareLaunchArgument('rviz', default_value='true', description='Open RViz'),
         simulation,
+        slam,
         rviz,
     ])
