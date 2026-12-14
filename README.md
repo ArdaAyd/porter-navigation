@@ -17,7 +17,7 @@ BIMU4101 Introduction to Mobile Robotics, final project.
 - [x] Porter adapted to the navigation stack
 - [x] Simulation package: world loading, robot spawn, ROS-Gazebo bridge
 - [x] Depot world
-- [ ] Mapping with slam_toolbox and the saved map
+- [x] Mapping with slam_toolbox and the saved map
 - [ ] Localization with AMCL, including the wrong-initial-pose test
 - [ ] Navigation with Nav2: three goals in sequence, avoiding an unmapped obstacle
 
@@ -96,18 +96,85 @@ temporary or moving obstacles are included in `depot.sdf`; the later obstacle
 launch will add them after map saving. The loading-area route near `(2.5, 0)`
 is kept open for that demonstration.
 
-At this stage, `mapping.launch.py` opens the depot, robot and RViz for inspection.
-SLAM integration and the saved map are the next task. To inspect the world with
-keyboard commands in a second terminal sourced from this workspace:
+To inspect the world and build its map, use keyboard commands in a second
+terminal sourced from this workspace:
 
 ```bash
-ros2 run teleop_twist_keyboard teleop_twist_keyboard --ros-args -p speed:=0.3 -p turn:=0.5
+ros2 run teleop_twist_keyboard teleop_twist_keyboard --ros-args -p speed:=0.3 -p turn:=0.3
 ```
 
 Keep linear speed at or below 0.3 m/s and turn rate at or below 0.5 rad/s while
 checking the passages. In RViz, the cyan scan points should lie on the walls,
-piers and rack plinths. The current inspection view uses `odom`; the mapping
-task will add `/map` and switch its fixed frame to `map`.
+piers and rack plinths.
+
+## Mapping
+
+`mapping.launch.py` starts the simulation, includes slam_toolbox's
+`online_async_launch.py` and opens the saved RViz view with `/map`, `/scan`
+and the robot model in the `map` frame. The upstream lifecycle launch configures
+and activates SLAM automatically. All nodes use simulation time; Gazebo supplies
+`odom` to `base_footprint`, and SLAM supplies `map` to `odom`.
+
+The configuration starts from slam_toolbox's installed online-async example.
+Porter's changes in `config/slam_toolbox.yaml` are:
+
+| Parameter | Example | Porter | Reason |
+|---|---|---|---|
+| `min_laser_range` | 0.0 m | 0.1 m | Match the sensor's minimum range |
+| `max_laser_range` | 20.0 m | 10.0 m | Match the sensor's maximum range |
+| `minimum_travel_distance` | 0.5 m | 0.2 m | Retain more scans through shelf aisles |
+| `minimum_travel_heading` | 0.5 rad | 0.2 rad | Retain more scans during doorway turns |
+| `map_update_interval` | 5.0 s | 2.0 s | Show map growth more frequently in RViz |
+| `scan_buffer_size` | 10 | 20 | Keep more context around distinct shelf ends |
+| `loop_search_maximum_distance` | 3.0 m | 2.0 m | Limit candidates near aisles spaced 2.8 m apart |
+| `loop_match_minimum_chain_size` | 10 | 15 | Require a longer consistent scan chain |
+| `loop_match_minimum_response_coarse` | 0.35 | 0.55 | Reject weak coarse loop matches |
+| `loop_match_minimum_response_fine` | 0.45 | 0.65 | Reject weak refined loop matches |
+| `loop_search_space_dimension` | 8.0 m | 4.0 m | Bound the loop alignment search |
+| `use_response_expansion` | true | false | Keep weak local matches inside the normal search window |
+
+Resolution remains 0.05 m and loop closing stays enabled. Async processing can
+drop scans when the VM falls behind instead of building up a queue. Cartographer
+is not available as a ROS node package for our Lyrical installation; slam_toolbox
+provides the supported 2D mapping workflow here.
+
+Start mapping in one terminal and the bounded teleop command above in another.
+Turn once through 360 degrees at the spawn, survey the loading area, pass
+through every shelf aisle, enter both rooms and
+look back along each passage: the front LiDAR does not see behind the robot.
+Return to `(0, 0)` so SLAM can match the loading area again and correct drift.
+Then save the live map from the repository root in a third sourced terminal:
+
+```bash
+ros2 run nav2_map_server map_saver_cli -f src/porter_navigation/maps/depot \
+  --ros-args -p use_sim_time:=true -p save_map_timeout:=10.0 \
+  -p map_subscribe_transient_local:=true
+```
+
+The saved occupancy map belongs in `src/porter_navigation/maps/depot.pgm` with
+its matching `depot.yaml`. It must be regenerated if the static world changes.
+Keep unmapped demonstration obstacles out of this survey; they are added later.
+
+![Live mapping partway through the survey](docs/mapping_midway.png)
+
+![Completed survey in RViz](docs/mapping_complete.png)
+
+![Saved occupancy grid](docs/depot_map.png)
+
+Trials with 0.15 m/rad sampling and permissive matching produced duplicate
+walls around the repeated shelving. The configuration retains 0.2 m/rad and
+uses the stricter matching limits above. Loop closing remains enabled; the
+initial full turn provides views to match again when returning to the spawn.
+Parameter meanings are documented in the
+[upstream matcher reference](https://github.com/SteveMacenski/slam_toolbox#matcher-params).
+World coordinates are approximate mission targets: check them in the saved map
+when configuring localization and delivery goals.
+
+The saved survey has a 409 by 286 cell grid at 0.05 m resolution. All four station
+centres are connected to the spawn after a conservative 0.55 m obstacle inflation.
+In this run, the 95th-percentile distance of occupied cells from the static world
+geometry was 0.14 m, down from 0.30 m in the first survey. Reloading the PGM/YAML
+through `map_server` preserved every occupied, free and unknown cell.
 
 ## Robot interface
 
