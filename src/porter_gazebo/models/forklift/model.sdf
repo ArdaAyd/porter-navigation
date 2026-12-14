@@ -1,0 +1,60 @@
+<?xml version="1.0"?>
+<sdf version="1.12">
+  <model name="forklift">
+    <link name="body">
+      <pose>0 0 0 0 0 1.57079632679</pose>
+      <inertial>
+        <mass>10</mass>
+        <inertia>
+          <ixx>0.708333</ixx>
+          <iyy>0.941667</iyy>
+          <izz>0.833333</izz>
+        </inertia>
+      </inertial>
+      <collision name="body_collision">
+        <geometry>
+          <box>
+            <size>0.8 0.6 0.7</size>
+          </box>
+        </geometry>
+      </collision>
+      <visual name="body_visual">
+        <geometry>
+          <box>
+            <size>0.8 0.6 0.7</size>
+          </box>
+        </geometry>
+        <material>
+          <ambient>0.95 0.72 0.08 1</ambient>
+          <diffuse>0.95 0.72 0.08 1</diffuse>
+        </material>
+      </visual>
+      <gravity>false</gravity>
+    </link>
+    <plugin filename="gz-sim-trajectory-follower-system" name="gz::sim::systems::TrajectoryFollower">
+      <link_name>body</link_name>
+      <loop>true</loop>
+      <force>8</force>
+      <torque>2</torque>
+      <range_tolerance>0.12</range_tolerance>
+      <bearing_tolerance>2</bearing_tolerance>
+      <zero_vel_on_bearing_reached>true</zero_vel_on_bearing_reached>
+      <waypoints>
+        <waypoint>-1.2 -2</waypoint>
+        <waypoint>-1.2 3.5</waypoint>
+      </waypoints>
+    </plugin>
+    <!-- Use only linear drag: 8 N / 26.67 N s/m gives about 0.3 m/s. -->
+    <plugin filename="gz-sim-hydrodynamics-system" name="gz::sim::systems::Hydrodynamics">
+      <link_name>body</link_name>
+      <disable_added_mass>true</disable_added_mass>
+      <disable_coriolis>true</disable_coriolis>
+      <xU>-26.666667</xU>
+      <yV>-26.666667</yV>
+      <zW>-26.666667</zW>
+      <kP>-4</kP>
+      <mQ>-4</mQ>
+      <nR>-4</nR>
+    </plugin>
+  </model>
+</sdf>
