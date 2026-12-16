@@ -12,8 +12,8 @@ from launch_ros.actions import Node
 def generate_launch_description():
     gazebo_share = Path(get_package_share_directory('porter_gazebo'))
     return LaunchDescription([
-        DeclareLaunchArgument('x', default_value='2.5', description='Pallet world x in metres'),
-        DeclareLaunchArgument('y', default_value='0.0', description='Pallet world y in metres'),
+        DeclareLaunchArgument('x', default_value='11.0', description='Pallet world x in metres'),
+        DeclareLaunchArgument('y', default_value='1.5', description='Pallet world y in metres'),
         Node(
             package='ros_gz_sim', executable='create',
             arguments=['-world', 'depot', '-file', str(gazebo_share / 'models/pallet/model.sdf'),

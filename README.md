@@ -98,8 +98,8 @@ spawn even when obstacles are expanded by a conservative 0.55 m robot radius.
 
 These are world-frame positions for the mapping and mission handoff. No
 temporary or moving obstacles are included in `depot.sdf`; the later obstacle
-launch will add them after map saving. The loading-area route near `(2.5, 0)`
-is kept open for that demonstration.
+launch will add them after map saving. The open floor east of the shelving, on
+the way from S1 to the office, is used for the pallet.
 
 To inspect the world and build its map, use keyboard commands in a second
 terminal sourced from this workspace:
@@ -294,22 +294,29 @@ recovery, and Porter's body never came closer than 0.45 m to a solid object.
 
 ### Avoiding the unmapped pallet
 
+The pallet's default position, `(11.0, 1.5)`, is on Porter's path from S1 to
+the office (S2). Leaving the S1 aisle, Porter heads diagonally across the open
+floor east of the shelving towards the office door, and the pallet stands in
+the middle of that line, about 4 m ahead when Porter leaves the aisle.
+
 MPPI turns the robot away from the pallet as soon as the local costmap (updated
 at 5 Hz) marks it; the global planner, replanning at 1 Hz, routes the path
 around it. Leaving the pallet to the local costmap alone was tried first and
-failed when the goal sat right behind the pallet: the global plan ran through
-it, and MPPI, which looks about 1.4 m ahead, settled in front of the pallet
-because every short detour first moved away from the goal.
+failed: the global plan ran through the pallet, and MPPI, which looks about
+1.4 m ahead, drove up to it and found no way past, because every short detour
+first moved away from the goal.
 
-| Scenario | Pallet in local costmap only | Pallet in both costmaps (used) |
+Full missions from a fresh simulation (simulation time):
+
+| Pallet | Pallet in local costmap only | Pallet in both costmaps (used) |
 |---|---|---|
-| Pallet on the way to S1 | Reached S1, 22.4 s, closest 0.32 m | Reached S1, 21.3 s, closest 0.47 m |
-| Goal right behind the pallet | Aborted after 9 recoveries, 102 s | Reached, 16.5 s, no recovery |
-| Pallet added while Porter drives to S1 | | Reached S1, 27.7 s, 1 recovery, closest 0.15 m |
+| Added before the mission | S2 aborted after 9 recoveries, 109.1 s; Porter's body reached the pallet | S2 in 29.5 s (27.0 s without the pallet), no recovery, closest 0.45 m; 4 of 4 stations |
+| Added 8 s into the mission | | S2 in 29.8 s, no recovery, closest 0.44 m; 4 of 4 stations |
 
-In the last case the pallet appeared about 0.3 m in front of Porter; it
-stopped, recovered once and passed south of the pallet. The remaining legs
-(S2, S3, S4) followed without a recovery.
+Earlier tests with the pallet at `(2.5, 0)`, beside the path to S1, pointed the
+same way: with a goal right behind the pallet the local-only setup aborted
+after 9 recoveries (102 s wall-clock) while the used setup reached it in 16.5 s,
+and a pallet that appeared 0.3 m in front of Porter cost one recovery.
 
 ### Limitations
 
@@ -330,10 +337,11 @@ RViz shows the map, both costmaps, the global plan, the local plan
 trajectories), the footprint, the particle cloud and the AMCL pose. Send a goal
 with **2D Goal Pose**; a goal inside the cyan band (within 0.6 m of an
 obstacle) cannot be reached, since Porter's body would overlap the obstacle
-there. To add the pallet while navigating:
+there. To add the pallet while navigating (at `(11.0, 1.5)` unless `x:=` and
+`y:=` are given):
 
 ```bash
-ros2 launch porter_gazebo obstacle.launch.py x:=2.5 y:=0.0
+ros2 launch porter_gazebo obstacle.launch.py
 ```
 
 MPPI's optimal trajectory is also published on
@@ -388,15 +396,15 @@ Keep obstacles out of mapping. In a second sourced terminal, add the pallet
 to an already running depot (normally the navigation session):
 
 ```bash
-ros2 launch porter_gazebo obstacle.launch.py x:=2.5 y:=0.0
+ros2 launch porter_gazebo obstacle.launch.py
 ```
 
 The static loaded pallet is 0.8 by 0.6 by 0.5 m and intersects the LiDAR plane.
-Its footprint is free in the saved map. At the default position it obstructs
-the direct route towards S1, while leaving at least 1.5 m of open space along
-its south side. All station centres remain connected when world collisions
-and the pallet are expanded by a conservative 0.55 m robot radius. Check a
-custom `x`/`y` against the robot, shelves and intended route before the demo.
+Its footprint is free in the saved map. At the default position `(11.0, 1.5)`
+it stands on the route from S1 to the office, with about 1.9 m of open floor
+between it and the office wall and open floor to the west; Porter still reaches
+all four stations with it in place. Check a custom `x`/`y` against the robot,
+shelves and intended route before the demo.
 
 Add the optional yellow box crossing separately:
 
@@ -430,9 +438,9 @@ gz topic -t /model/forklift/trajectory_follower/pause -m gz.msgs.Boolean -p 'dat
 gz topic -t /model/forklift/trajectory_follower/pause -m gz.msgs.Boolean -p 'data: false'
 ```
 
-![Post-map pallet and moving box in Gazebo](docs/obstacles_gazebo.png)
+![Post-map pallet at its first position (2.5, 0) and moving box in Gazebo](docs/obstacles_gazebo.png)
 
-![Pallet detected in the isolated Nav2 obstacle-layer test](docs/obstacles_costmap.png)
+![Pallet at its first position detected in the isolated Nav2 obstacle-layer test](docs/obstacles_costmap.png)
 
 The costmap image comes from an isolated `nav2_costmap_2d` test using the
 actual `/scan`, odometry and TF, with obstacle and inflation layers in `odom`.
@@ -443,8 +451,8 @@ obstacle sensing, not autonomous avoidance; the navigation tests are under
 Over 110 simulated seconds, the moving box crossed `y = 1.5 m` four times,
 stayed within 0.06 m of the intended x coordinate and reached at most 0.30 m/s.
 Conservative bounding circles left at least 0.097 m between it and the robot
-at the spawn, and 2.745 m to the pallet. These measurements cover the scripted
-crossing with a stationary robot.
+at the spawn, and 2.745 m to the pallet at its first position `(2.5, 0)`.
+These measurements cover the scripted crossing with a stationary robot.
 After rotating Porter to face the crossing, LiDAR and the isolated costmap
 also detected the moving box. Pause/resume commands stopped and restarted it.
 
