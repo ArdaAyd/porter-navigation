@@ -18,6 +18,7 @@ BIMU4101 Introduction to Mobile Robotics, final project.
 - [x] Simulation package: world loading, robot spawn, ROS-Gazebo bridge
 - [x] Depot world
 - [x] Mapping with slam_toolbox and the saved map
+- [x] Post-map pallet and optional moving obstacle (navigation integration pending)
 - [ ] Localization with AMCL, including the wrong-initial-pose test
 - [ ] Navigation with Nav2: three goals in sequence, avoiding an unmapped obstacle
 
@@ -175,6 +176,72 @@ centres are connected to the spawn after a conservative 0.55 m obstacle inflatio
 In this run, the 95th-percentile distance of occupied cells from the static world
 geometry was 0.14 m, down from 0.30 m in the first survey. Reloading the PGM/YAML
 through `map_server` preserved every occupied, free and unknown cell.
+
+## Unmapped obstacles
+
+Keep obstacles out of mapping. In a second sourced terminal, add the pallet
+to an already running depot (normally the navigation session):
+
+```bash
+ros2 launch porter_gazebo obstacle.launch.py x:=2.5 y:=0.0
+```
+
+The static loaded pallet is 0.8 by 0.6 by 0.5 m and intersects the LiDAR plane.
+Its footprint is free in the saved map. At the default position it obstructs
+the direct route towards S1, while leaving at least 1.5 m of open space along
+its south side. All station centres remain connected when world collisions
+and the pallet are expanded by a conservative 0.55 m robot radius. Check a
+custom `x`/`y` against the robot, shelves and intended route before the demo.
+
+Add the optional yellow box crossing separately:
+
+```bash
+ros2 launch porter_gazebo moving_obstacle.launch.py
+```
+
+This simplified forklift obstacle follows `x = -1.2 m`, between `y = -2.0 m`
+and `y = 3.5 m`, with small deviations while turning. Gazebo's installed
+[TrajectoryFollower](https://gazebosim.org/api/sim/10/classgz_1_1sim_1_1systems_1_1TrajectoryFollower.html)
+applies forces and torque to visit these world-frame waypoints in a loop.
+The model uses linear drag from the Hydrodynamics system, with added mass
+and Coriolis disabled: 8 N against 26.67 N s/m gives about 0.3 m/s. Gravity
+is disabled and the box sits 2 cm above the floor to avoid ground friction;
+this is a sensor/collision obstacle, not a forklift dynamics model. For the
+optional moving-obstacle demo, integrate a return manoeuvre from S4 through
+`(-1.2, 3.0)` so the paths intersect. The crossing clears again and avoids the
+stationary spawn and default pallet. It does not detect or yield to a moving robot.
+
+Both commands add models to the existing `depot` world and finish after
+creation. They do not start another simulation or edit the saved map. Run
+each once per session; fixed names and disabled automatic renaming prevent
+duplicate obstacles. Closing the spawn terminal does not remove a model;
+restarting the simulation restores the obstacle-free base world.
+
+To pause/resume the crossing, send `true`/`false` to its Gazebo topic in a
+terminal with the same `GZ_PARTITION` as the simulation:
+
+```bash
+gz topic -t /model/forklift/trajectory_follower/pause -m gz.msgs.Boolean -p 'data: true'
+gz topic -t /model/forklift/trajectory_follower/pause -m gz.msgs.Boolean -p 'data: false'
+```
+
+![Post-map pallet and moving box in Gazebo](docs/obstacles_gazebo.png)
+
+![Pallet detected in the isolated Nav2 obstacle-layer test](docs/obstacles_costmap.png)
+
+The costmap image comes from an isolated `nav2_costmap_2d` test using the
+actual `/scan`, odometry and TF, with obstacle and inflation layers in `odom`.
+The pallet front was detected about 1.59 m from the LiDAR and marked occupied;
+the saved map and base world remained byte-for-byte unchanged. This checks
+obstacle sensing, not autonomous avoidance. AMCL, the final navigation costmap
+and planner/controller acceptance tests belong to the navigation integration.
+Over 110 simulated seconds, the moving box crossed `y = 1.5 m` four times,
+stayed within 0.06 m of the intended x coordinate and reached at most 0.30 m/s.
+Conservative bounding circles left at least 0.097 m between it and the robot
+at the spawn, and 2.745 m to the pallet. These measurements cover the scripted
+crossing with a stationary robot; navigation still needs its own acceptance run.
+After rotating Porter to face the crossing, LiDAR and the isolated costmap
+also detected the moving box. Pause/resume commands stopped and restarted it.
 
 ## Robot interface
 
