@@ -9,7 +9,7 @@ install(
 )
 
 install(
-  PROGRAMS scripts/wasd_teleop.py
+  PROGRAMS scripts/wasd_teleop.py scripts/delivery_mission.py
   DESTINATION lib/${PROJECT_NAME}
 )
 

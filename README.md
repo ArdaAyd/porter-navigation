@@ -21,7 +21,7 @@ BIMU4101 Introduction to Mobile Robotics, final project.
 - [x] Post-map pallet and optional moving obstacle
 - [x] Localization with AMCL, including the wrong-initial-pose test
 - [x] Navigation with Nav2, avoiding an unmapped obstacle with the local planner
-- [ ] Delivery mission: three goals in sequence from a script
+- [x] Delivery mission: three goals in sequence from a script
 
 ## Packages
 
@@ -48,6 +48,9 @@ rosdep install --from-paths src --ignore-src -r -y
 colcon build --symlink-install
 source install/setup.bash
 ```
+
+On a machine where rosdep has never been used, run `sudo rosdep init` and
+`rosdep update` once before `rosdep install`.
 
 ## Running
 
@@ -328,6 +331,50 @@ ros2 launch porter_gazebo obstacle.launch.py x:=2.5 y:=0.0
 MPPI's optimal trajectory is also published on
 `/controller_server/optimal_trajectory` as `nav_msgs/msg/Trajectory`, which RViz
 cannot draw; the view uses the `visualize` marker array instead.
+
+## Delivery mission
+
+With `navigation.launch.py` running, start the mission in a second terminal:
+
+```bash
+ros2 launch porter_navigation delivery_mission.launch.py
+```
+
+`scripts/delivery_mission.py` sends one `NavigateToPose` goal per station
+through Nav2's `navigate_to_pose` action, in the order of `route` in
+`config/stations.yaml`. It waits for simulation time and an active
+`bt_navigator` first, logs the remaining distance every 5 s, waits
+`dwell_time` (3 s) at each reached station, moves on after a failed leg and
+prints a summary. Ctrl+C cancels the current goal, so Porter stops.
+
+```yaml
+route: ["S1", "S2", "S3", "S4"]
+stations:
+  S1: [7.0, -1.0, 0.0]        # x, y in metres, heading in degrees (map frame)
+```
+
+The node uses its own action client rather than `nav2_simple_commander`:
+`BasicNavigator.waitUntilNav2Active()` publishes `(0, 0, 0)` on `/initialpose`
+before checking for an AMCL pose, which would reset localization if the mission
+started anywhere but the spawn.
+
+Two runs from a fresh simulation reached all four stations without a recovery
+(simulation time, unloading excluded):
+
+| Run | S1 | S2 | S3 | S4 |
+|---|---|---|---|---|
+| 1 | 16.4 s | 27.1 s | 36.9 s | 52.8 s |
+| 2 | 16.5 s | 27.0 s | 37.3 s | 52.8 s |
+
+Interrupting on the way to S2 canceled that goal (status `CANCELED`) and left
+Porter at rest; a route naming a station without coordinates stops the node at
+start-up with `stations.S9 must be [x, y, yaw in degrees]`.
+
+If RViz shows no costmaps and the mission keeps logging `Waiting for Nav2 to
+become active`, the Nav2 bring-up stalled; `ros2 lifecycle get /bt_navigator`
+then reports `inactive`. This happened once in about fifteen launches, when
+`bt_navigator`'s reply to the lifecycle manager timed out while Gazebo was
+loading the world. Restart `navigation.launch.py`.
 
 ## Unmapped obstacles
 
