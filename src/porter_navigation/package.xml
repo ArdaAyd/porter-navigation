@@ -15,6 +15,7 @@
   <exec_depend>nav2_msgs</exec_depend>
   <exec_depend>porter_gazebo</exec_depend>
   <exec_depend>rclpy</exec_depend>
+  <exec_depend>ros2topic</exec_depend>
   <exec_depend>rviz2</exec_depend>
   <exec_depend>teleop_twist_keyboard</exec_depend>
   <exec_depend>slam_toolbox</exec_depend>
