@@ -18,9 +18,10 @@ BIMU4101 Introduction to Mobile Robotics, final project.
 - [x] Simulation package: world loading, robot spawn, ROS-Gazebo bridge
 - [x] Depot world
 - [x] Mapping with slam_toolbox and the saved map
-- [x] Post-map pallet and optional moving obstacle (navigation integration pending)
+- [x] Post-map pallet and optional moving obstacle
 - [x] Localization with AMCL, including the wrong-initial-pose test
-- [ ] Navigation with Nav2: three goals in sequence, avoiding an unmapped obstacle
+- [x] Navigation with Nav2, avoiding an unmapped obstacle with the local planner
+- [ ] Delivery mission: three goals in sequence from a script
 
 ## Packages
 
@@ -246,6 +247,87 @@ Hold `W`/`S` to drive forward or slowly backward, `A`/`D` to turn in place and
 `Q`/`E` to drive forward while turning; release the key to stop. Speeds are
 0.3 m/s and 0.5 rad/s, with smoothed acceleration. Publishing stops shortly
 after Porter halts, so the node does not override Nav2 if left open.
+
+## Navigation
+
+`navigation.launch.py` also starts the Nav2 planner, controller, behavior and
+behavior-tree servers; one lifecycle manager activates the map server, AMCL and
+these four in order. The behavior tree is Nav2's default
+`navigate_to_pose_w_replanning_and_recovery.xml`: it replans at 1 Hz and, when
+stuck, clears the costmaps, spins, waits and backs up. As with AMCL,
+`config/nav2_params.yaml` sets only what Porter needs.
+
+| Setting | Choice | Reason |
+|---|---|---|
+| Global planner | NavFn, Dijkstra (`use_astar: false`) | NavFn's A* leaves parts of the potential undefined; extracting the longest route (office to charging room) exhausted its cycle limit and the goal aborted after 9 recoveries. Dijkstra reached all four goals without a recovery |
+| `allow_unknown` | false | The saved map leaves the area behind the southern rack unknown |
+| Controller | MPPI, differential-drive model | `vx` −0.1 to 0.5 m/s (the LiDAR is blind behind), `wz` ≤ 1.0 rad/s, accelerations ≤ 1.0 m/s² and 2.0 rad/s² to stay within the drive's 1.5 m/s² limit |
+| Footprint | Circle, `robot_radius: 0.6` | Porter turns about its axle, near the rear of the body; no part of the body is more than 0.55 m from it. The circle covers every heading, so turning in place cannot clip an obstacle, and MPPI needs no footprint checks (control-rate warnings went from 3–4 per run to none) |
+| Global costmap | Static map + LiDAR obstacle layer + inflation | The global planner must know unmapped obstacles too; see below |
+| Obstacle layers | Local: 5 m × 5 m rolling window, 4 m marking range; global: 5 m | `max_obstacle_height: 2.0` per source; its default of 0 discarded every scan point (taken at 0.25 m), so an added pallet never reached any costmap and Porter drove into it |
+| Inflation | Radius 1.0 m, scaling 3.0 | Keeps Porter centred in the 2.1 m aisles and 1.8 m doors |
+| Goal tolerance | 0.2 m, 0.15 rad | See below |
+| `enable_stamped_cmd_vel` | false | The bridge and teleop use `geometry_msgs/msg/Twist` |
+
+The four stations were visited in order (S1, S2, S3, S4) from a fresh
+simulation for each setting:
+
+| Goal tolerance | Recoveries | S3 leg | Heading error at the goals |
+|---|---|---|---|
+| 0.25 m, 0.25 rad (default) | 0 | 40.5 s | 12.5–14.2° |
+| 0.15 m, 0.1 rad | 10 | 89.7 s | 0.2–6.0° |
+| 0.2 m, 0.15 rad (used) | 0 | 41.0 s | 1.4–8.6° |
+
+With the final settings the legs took 19.5, 31.7, 43.4 and 53.0 s with no
+recovery, and Porter's body never came closer than 0.45 m to a solid object.
+
+### Avoiding the unmapped pallet
+
+MPPI turns the robot away from the pallet as soon as the local costmap (updated
+at 5 Hz) marks it; the global planner, replanning at 1 Hz, routes the path
+around it. Leaving the pallet to the local costmap alone was tried first and
+failed when the goal sat right behind the pallet: the global plan ran through
+it, and MPPI, which looks about 1.4 m ahead, settled in front of the pallet
+because every short detour first moved away from the goal.
+
+| Scenario | Pallet in local costmap only | Pallet in both costmaps (used) |
+|---|---|---|
+| Pallet on the way to S1 | Reached S1, 22.4 s, closest 0.32 m | Reached S1, 21.3 s, closest 0.47 m |
+| Goal right behind the pallet | Aborted after 9 recoveries, 102 s | Reached, 16.5 s, no recovery |
+| Pallet added while Porter drives to S1 | | Reached S1, 27.7 s, 1 recovery, closest 0.15 m |
+
+In the last case the pallet appeared about 0.3 m in front of Porter; it
+stopped, recovered once and passed south of the pallet. The remaining legs
+(S2, S3, S4) followed without a recovery.
+
+### Limitations
+
+- The 2D LiDAR scans a single plane 0.25 m above the floor. An obstacle that
+  lies entirely above or below that plane, such as a box raised off the floor,
+  never reaches a costmap and Porter drives into it.
+- The 0.6 m circular footprint is wider than Porter (0.82 m across). Gaps
+  narrower than about 1.2 m count as blocked even where Porter could drive
+  straight through, for example the 1.10–1.40 m strip between the southern rack
+  and the south wall. A polygon footprint with a footprint-aware planner (Smac
+  Hybrid-A* or State Lattice) would allow it; the delivery routes do not need
+  it, since doors are 1.8 m and aisles 2.1 m wide.
+
+### Using it
+
+RViz shows the map, both costmaps, the global plan, the local plan
+(`Local plan (MPPI)`; tick `Candidate Trajectories` to see the sampled
+trajectories), the footprint, the particle cloud and the AMCL pose. Send a goal
+with **2D Goal Pose**; a goal inside the cyan band (within 0.6 m of an
+obstacle) cannot be reached, since Porter's body would overlap the obstacle
+there. To add the pallet while navigating:
+
+```bash
+ros2 launch porter_gazebo obstacle.launch.py x:=2.5 y:=0.0
+```
+
+MPPI's optimal trajectory is also published on
+`/controller_server/optimal_trajectory` as `nav_msgs/msg/Trajectory`, which RViz
+cannot draw; the view uses the `visualize` marker array instead.
 
 ## Unmapped obstacles
 
