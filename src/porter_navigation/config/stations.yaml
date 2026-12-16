@@ -1,0 +1,10 @@
+delivery_mission:
+  ros__parameters:
+    use_sim_time: true
+    route: ["S1", "S2", "S3", "S4"]
+    dwell_time: 3.0
+    stations:
+      S1: [7.0, -1.0, 0.0]
+      S2: [15.2, 4.0, 90.0]
+      S3: [15.5, -5.4, -90.0]
+      S4: [0.0, 3.0, 180.0]
