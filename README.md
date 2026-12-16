@@ -213,7 +213,7 @@ Errors include the ~0.1 m offset between the saved map and the world.
 ### Wrong initial pose
 
 Porter spawned at `(0, 0, 0)` and AMCL was given a wrong pose on `/initialpose`
-with RViz's default covariance, then driven along a 7.5 m route with a full turn.
+with RViz's default covariance, then driven 6.5 m with a full turn in place.
 
 | Test | Pose given to AMCL | Result |
 |---|---|---|
@@ -259,6 +259,14 @@ these four in order. The behavior tree is Nav2's default
 `navigate_to_pose_w_replanning_and_recovery.xml`: it replans at 1 Hz and, when
 stuck, clears the costmaps, spins, waits and backs up. As with AMCL,
 `config/nav2_params.yaml` sets only what Porter needs.
+
+The lifecycle manager starts only after the first `/odom` message, that is,
+once Gazebo has loaded the world and spawned Porter. Started together with
+everything else, it configured the Nav2 nodes while Gazebo was still loading,
+and now and then a node's reply to the lifecycle manager was lost
+(`failed to send response to /<node>/change_state (timeout)`), so Nav2 never
+became active. This happened in 3 of 30 headless launches before the change
+and in none of 30 after it; Nav2 is now ready about 3 s later.
 
 | Setting | Choice | Reason |
 |---|---|---|
@@ -371,10 +379,8 @@ Porter at rest; a route naming a station without coordinates stops the node at
 start-up with `stations.S9 must be [x, y, yaw in degrees]`.
 
 If RViz shows no costmaps and the mission keeps logging `Waiting for Nav2 to
-become active`, the Nav2 bring-up stalled; `ros2 lifecycle get /bt_navigator`
-then reports `inactive`. This happened once in about fifteen launches, when
-`bt_navigator`'s reply to the lifecycle manager timed out while Gazebo was
-loading the world. Restart `navigation.launch.py`.
+become active`, the Nav2 bring-up did not finish (see Navigation); a node
+reports `inactive` in `ros2 lifecycle get`. Restart `navigation.launch.py`.
 
 ## Unmapped obstacles
 
@@ -432,15 +438,23 @@ The costmap image comes from an isolated `nav2_costmap_2d` test using the
 actual `/scan`, odometry and TF, with obstacle and inflation layers in `odom`.
 The pallet front was detected about 1.59 m from the LiDAR and marked occupied;
 the saved map and base world remained byte-for-byte unchanged. This checks
-obstacle sensing, not autonomous avoidance. AMCL, the final navigation costmap
-and planner/controller acceptance tests belong to the navigation integration.
+obstacle sensing, not autonomous avoidance; the navigation tests are under
+[Avoiding the unmapped pallet](#avoiding-the-unmapped-pallet).
 Over 110 simulated seconds, the moving box crossed `y = 1.5 m` four times,
 stayed within 0.06 m of the intended x coordinate and reached at most 0.30 m/s.
 Conservative bounding circles left at least 0.097 m between it and the robot
 at the spawn, and 2.745 m to the pallet. These measurements cover the scripted
-crossing with a stationary robot; navigation still needs its own acceptance run.
+crossing with a stationary robot.
 After rotating Porter to face the crossing, LiDAR and the isolated costmap
 also detected the moving box. Pause/resume commands stopped and restarted it.
+
+With navigation running and the box crossing, the delivery mission reached all
+four stations without a recovery (16.5, 26.9, 37.0 and 52.9 s); the box came no
+closer than 0.60 m to Porter's body, while Porter waited at the spawn. The lane
+crosses no delivery route, so this run shows that the box does not disturb the
+mission, not that Porter avoids a moving obstacle. A goal beyond the lane is
+not possible: the 1.1–1.5 m between the lane and the west wall piers is
+narrower than Porter's 1.2 m circle, and the box does not yield to the robot.
 
 ## Robot interface
 

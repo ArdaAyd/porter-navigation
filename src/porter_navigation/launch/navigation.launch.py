@@ -4,8 +4,10 @@ from pathlib import Path
 
 from ament_index_python.packages import get_package_share_directory
 from launch import LaunchDescription
-from launch.actions import DeclareLaunchArgument, IncludeLaunchDescription
+from launch.actions import (DeclareLaunchArgument, ExecuteProcess, IncludeLaunchDescription,
+                            RegisterEventHandler)
 from launch.conditions import IfCondition
+from launch.event_handlers import OnProcessExit
 from launch.substitutions import LaunchConfiguration
 from launch_ros.actions import Node
 
@@ -37,6 +39,10 @@ def generate_launch_description():
     bt_navigator = Node(
         package='nav2_bt_navigator', executable='bt_navigator', name='bt_navigator',
         parameters=[params], output='screen')
+    wait_for_odometry = ExecuteProcess(
+        name='wait_for_odometry',
+        cmd=['ros2', 'topic', 'echo', '--once', '/odom', 'nav_msgs/msg/Odometry'],
+        output='log')
     lifecycle_manager = Node(
         package='nav2_lifecycle_manager', executable='lifecycle_manager',
         name='lifecycle_manager',
@@ -60,6 +66,9 @@ def generate_launch_description():
         controller_server,
         behavior_server,
         bt_navigator,
-        lifecycle_manager,
+        wait_for_odometry,
+        # Configuring Nav2 while Gazebo was still loading occasionally lost a lifecycle reply.
+        RegisterEventHandler(OnProcessExit(
+            target_action=wait_for_odometry, on_exit=[lifecycle_manager])),
         rviz,
     ])
