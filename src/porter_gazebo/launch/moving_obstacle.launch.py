@@ -13,7 +13,7 @@ def generate_launch_description():
         Node(
             package='ros_gz_sim', executable='create',
             arguments=['-world', 'depot', '-file', str(gazebo_share / 'models/forklift/model.sdf'),
-                       '-name', 'forklift', '-allow_renaming', 'false',
+                       '-name', 'forklift',
                        '-x', '-1.2', '-y', '-2.0', '-z', '0.37'],
             parameters=[{'use_sim_time': True}], output='screen'),
     ])

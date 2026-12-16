@@ -17,7 +17,7 @@ def generate_launch_description():
         Node(
             package='ros_gz_sim', executable='create',
             arguments=['-world', 'depot', '-file', str(gazebo_share / 'models/pallet/model.sdf'),
-                       '-name', 'pallet', '-allow_renaming', 'false',
+                       '-name', 'pallet',
                        '-x', LaunchConfiguration('x'), '-y', LaunchConfiguration('y')],
             parameters=[{'use_sim_time': True}], output='screen'),
     ])
