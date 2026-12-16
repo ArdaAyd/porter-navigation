@@ -19,7 +19,7 @@ BIMU4101 Introduction to Mobile Robotics, final project.
 - [x] Depot world
 - [x] Mapping with slam_toolbox and the saved map
 - [x] Post-map pallet and optional moving obstacle (navigation integration pending)
-- [ ] Localization with AMCL, including the wrong-initial-pose test
+- [x] Localization with AMCL, including the wrong-initial-pose test
 - [ ] Navigation with Nav2: three goals in sequence, avoiding an unmapped obstacle
 
 ## Packages
@@ -176,6 +176,76 @@ centres are connected to the spawn after a conservative 0.55 m obstacle inflatio
 In this run, the 95th-percentile distance of occupied cells from the static world
 geometry was 0.14 m, down from 0.30 m in the first survey. Reloading the PGM/YAML
 through `map_server` preserved every occupied, free and unknown cell.
+
+## Localization
+
+`navigation.launch.py` starts the simulation, `map_server` with
+`maps/depot.yaml`, AMCL, and a lifecycle manager that configures and activates
+the map server and then AMCL. RViz shows the map, the AMCL particle cloud and
+the AMCL pose with its covariance. AMCL publishes `map → odom`, so Porter's pose
+in the map is `map → odom → base_footprint`. `/amcl_pose` is published only on
+filter updates (every 0.25 m or 0.2 rad); between updates the TF chain carries
+the estimate forward with odometry.
+
+`config/nav2_params.yaml` holds only parameters set on purpose; everything else
+keeps AMCL's defaults. Frames (`map`, `odom`, `base_footprint`), the `scan` topic
+and the differential motion model are stated explicitly.
+
+| Parameter | Example | Porter | Reason |
+|---|---|---|---|
+| `alpha1`–`alpha4` | 0.2 | 0.05 | Porter's odometry is accurate (0.0° drift per full turn, 6 mm over 2 m) |
+| `set_initial_pose` | false | true | Porter always spawns at the map origin |
+| `initial_pose` | | (0, 0, 0) | Spawn pose |
+
+The same route (1 m, 1 m, 90° left, 1.5 m, 90° right, 1 m) was driven from a
+fresh simulation with each setting, comparing the TF estimate with Gazebo's pose.
+Errors include the ~0.1 m offset between the saved map and the world.
+
+| | `alpha` 0.2 | `alpha` 0.05 |
+|---|---|---|
+| Cloud spread (position, heading) | 0.20–0.26 m, 7–12° | 0.10–0.16 m, 4–6° |
+| Largest error (position, heading) | 0.185 m, 2.1° | 0.075 m, 0.8° |
+
+### Wrong initial pose
+
+Porter spawned at `(0, 0, 0)` and AMCL was given a wrong pose on `/initialpose`
+with RViz's default covariance, then driven along a 7.5 m route with a full turn.
+
+| Test | Pose given to AMCL | Result |
+|---|---|---|
+| Small error | `(0.7, -0.5, 20°)` | Converged: 0.09 m and 0.1° after the route |
+| Large error | `(15.2, 4.0, 90°)`, the office | Did not converge: 8.9 m and 110° after the route, with a tight cloud |
+| Global relocalization | Large error, then `/reinitialize_global_localization` | Converged in both runs: 0.08 m and 0.33 m after the route |
+| Recovery particles | Large error, `recovery_alpha_slow` 0.001 and `recovery_alpha_fast` 0.1 | Did not converge |
+
+A small error converges because the initial cloud still covers the true pose.
+After a large error no particle lies near the true pose, so resampling cannot
+find it, and AMCL does not notice: its cloud stays tight. Recovery is either a
+corrected pose from RViz's 2D Pose Estimate or spreading the particles over the
+whole map and driving through distinctive areas:
+
+```bash
+ros2 service call /reinitialize_global_localization std_srvs/srv/Empty
+```
+
+Global relocalization converged slowly when it started in a shelf aisle, where
+parallel racks constrain the position across the aisle but not along it.
+Recovery particles react to a sudden drop in scan likelihood after good
+localization, not to a wrong start; they also did not help when Porter was
+pushed into a rack, so they stay disabled. Limitations: a single front 180°
+LiDAR, repeated shelving, and wheel odometry, which keeps counting when the
+wheels slip against an obstacle.
+
+### Driving by hand
+
+```bash
+ros2 run porter_navigation wasd_teleop.py
+```
+
+Hold `W`/`S` to drive forward or slowly backward, `A`/`D` to turn in place and
+`Q`/`E` to drive forward while turning; release the key to stop. Speeds are
+0.3 m/s and 0.5 rad/s, with smoothed acceleration. Publishing stops shortly
+after Porter halts, so the node does not override Nav2 if left open.
 
 ## Unmapped obstacles
 
